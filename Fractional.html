@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Which derivative is being trained?</title>
+<style>*{box-sizing:border-box}body{background:#f1f5f5;color:#18364a;font:16px/1.55 system-ui;margin:0}main{max-width:960px;margin:auto;padding:32px 4%}small,a,b,h2{color:#006c66}small{font-weight:700;letter-spacing:.09em}h1{font: bold clamp(29px,4vw,44px)/1.1 Georgia;margin:14px 0}h2{font-size:19px;margin:24px 0 8px}section,form{background:white;border-radius:12px;padding:18px;margin:16px 0;border:1px solid #d8e3e3}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:17px}label,th{font-size:14px;font-weight:650}input,select{width:100%;accent-color:#006c66}output{float:right;color:#ac451b}button,select{padding:9px 15px;border-radius:6px;border:1px solid #adc1c4;background:white;color:#18364a;font:inherit;cursor:pointer}button:first-child{background:#15435a;color:white}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:7px;text-align:right;border-bottom:1px solid #dae4e4}th:first-child,td:first-child{text-align:left}div{overflow:auto}svg{display:block;width:100%;max-height:290px}aside{background:#e3f4ef;border-left:4px solid #007869;padding:14px;margin:14px 0}footer{font-size:13px;color:#486475}p{margin:8px 0 15px}strong{color:#b04315}@media print{nav{display:none}section,table,svg{break-inside:avoid}body{font-size:12px}}</style>
+<main><small>RESEARCH DEMONSTRATOR &nbsp; / &nbsp; FRACTIONAL &nbsp; • &nbsp; v1.0.0</small><h1>Which derivative is being trained?</h1><p>Test the printed formula at a positive input. Then compare three training runs on one scalar example. The slope model is a hypothesis about the plotted curves.</p><form id="controls" onsubmit="return false"><label>Order α <output id="alphaOut"></output><input type="range" id="alpha" min="0.1" max="1" step="0.01" value="0.9"></label><label>Input t <output id="tOut"></output><input type="range" id="t" min="0.001" max="3" step="0.001" value="1"></label><label>Base step η <output id="etaOut"></output><input type="range" id="eta" min="0.01" max="0.5" step="0.01" value="0.1"></label><label>Updates <output id="stepsOut"></output><input type="range" id="steps" min="1" max="200" step="1" value="40"></label></form><nav><button onclick="$('controls').reset();draw()">Reset example</button> <button onclick="save()">Save results</button> <button onclick="print()">Print</button></nav>
+<section id="result" aria-live="polite"></section><section><b>Reproduction notes</b><p>Kumar et al., Eqs. (11), (13), Table 1 and Fig. 3. F = 1/[1 + (1−α−αt<sup>1−α</sup>)exp(−t)]. A central difference uses h = 10⁻⁵t. Only positive inputs are evaluated. At α = 1 the origin is a pole.</p>Training uses prediction σ(kw), target 1, binary cross-entropy and w₀ = −0.2. The matched model starts at kw₀ and uses k²η. The unmatched control starts at kw₀ with step η. No benchmark data or original model weights are used.</section><footer>H. Hamam · MIT license · Runs locally without dependencies. <a href="https://doi.org/10.1016/j.aiopen.2023.12.003">Source article</a>. Adjusted settings illustrate hypothetical cases.</footer></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),val=id=>Number($(id).value), f=(x,n=5)=>x.toFixed(n),{sqrt,abs,exp,log,cos,sin,PI,max,min}=Math;
+const table=rows=>'<div><table>'+rows.map((r,i)=>'<tr>'+r.map(x=>i?'<td>'+x+'</td>':'<th>'+x+'</th>').join('')+'</tr>').join('')+'</table></div>';
+function save(){let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([document.querySelector('main').innerText],{type:'text/plain'}));link.download='Fractional-results.txt';link.click();URL.revokeObjectURL(link.href)}
+function plot(series,xmax,low,high,axis){
+ let s='<svg viewBox="0 0 600 240" role="img" aria-label="'+axis+'">',y=v=>188-165*(v-low)/(high-low);
+ for(let i=0;i<=4;i++){let a=low+i*(high-low)/4,b=y(a);s+='<path stroke="#d4e0e0" d="M62 '+b+'H575"/><text font-size="13" x="54" text-anchor="end" y="'+(b+4)+'">'+f(a,2)+'</text><text x="'+(62+i*128)+'" y="208" font-size="13" text-anchor="middle">'+Number(f(xmax*i/4,2))+'</text>'}
+ series.forEach((arr,i)=>s+='<polyline stroke="'+['#006c66','#bd4b1b','#5360b1'][i]+'" fill="none" stroke-width="2.7" points="'+arr.map((v,j)=>(62+512*j/(arr.length-1))+','+y(min(high,max(low,v)))).join(' ')+'"/>');
+ return s+'<text x="320" y="233" text-anchor="middle">'+axis+'</text></svg>'
+}
+function draw(){
+ document.querySelectorAll('input').forEach(e=>$(e.id+'Out').textContent=e.value);
+ let html='';
+
+let a=val('alpha'),t=val('t'),k=11-10*a,F=x=>1/(1+(1-a-a*x**(1-a))*exp(-x)),sig=x=>1/(1+exp(-x)),p=F(t),old=p*(1-p),exact=old+a*(1-a)*t**(-a)*exp(-t)*p*p,h=t*1e-5,fd=(F(t+h)-F(t-h))/(2*h);
+html+='<h2>01 · Check the chain rule</h2>'+table([['Quantity','Value'],['F(t)',f(p,7)],['Table 1',f(old,7)],['Exact derivative',f(exact,7)],['Finite difference',f(fd,7)],['Absolute numerical residual',abs(fd-exact).toExponential(2)]])+'<aside>'+(p>1?'The printed value exceeds one.':'The value at this input is at most one.')+' '+(a===1?'At order one, the formula is singular as t approaches zero.':'Right limit at zero = '+f(1/(2-a),4)+'.')+'</aside>';
+let grid=Array.from({length:401},(_,i)=>3*i/400);
+html+='<b>Printed F</b> · <strong>σ(kt)</strong> · vertical scale clipped at 3'+plot([grid.map(F),grid.map(x=>sig(k*x))],3,0,3,'Positive input t');
+let w=-.2,u=k*w,v=u,eta=val('eta'),traj=[[],[],[]],err=0;
+for(let i=0;i<=val('steps');i++){let x=sig(k*w),y=sig(u),z=sig(v);err=max(err,abs(x-y));[x,y,z].forEach((s,j)=>traj[j].push(s));w+=eta*k*(1-x);u+=eta*k*k*(1-y);v+=eta*(1-z)}
+html+='<h2>02 · Match the gradient steps</h2><b>Gain and matched predictions</b> · <strong>Unmatched control</strong>'+plot([traj[0],traj[2]],val('steps'),0,1,'Update number')+table([['Model','Step','Final prediction'],...traj.map((s,i)=>[['Gain k = '+f(k,2),'Matched','Unmatched'][i],f(i===1?k*k*eta:eta,4),f(s[s.length-1],8)])])+'<aside>Maximum absolute prediction gap between gain and matched runs = '+err.toExponential(3)+'. The table compares all three. The graph draws the gain and unmatched paths.</aside>';
+
+ $('result').innerHTML=html
+}
+$('controls').oninput=draw;draw()
+</script></html>
